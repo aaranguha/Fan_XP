@@ -2,10 +2,21 @@ name: NBA Game Runner
 
 on:
   schedule:
-    # 10 PM UTC = 5 PM PT = 6 PM ET daily
-    # Gives enough runway before 7:30 PM ET tip-offs while finishing by the 6-hour limit
-    - cron: "0 22 * * *"
-  workflow_dispatch:   # allow manual trigger from GitHub UI
+    # Same approach as nfl.yml: ONE early trigger, hours ahead of any tip-off,
+    # because GitHub's scheduled triggers land 2-8h late. Each game sleeps
+    # until tip-off - 60 min. The old "0 22 * * *" (6 PM ET) would routinely
+    # land after 7 PM tip-offs.
+    - cron: "30 5 * * *"
+  workflow_dispatch:
+    inputs:
+      game_date:
+        description: "Game day to run (YYYY-MM-DD, ET). Blank = today in ET."
+        required: false
+        default: ""
+      teams:
+        description: "Comma-separated team slugs, or 'all'. Blank = hawks,warriors."
+        required: false
+        default: ""
 
 permissions:
   contents: write      # needed to commit + push data files back to the repo
@@ -13,17 +24,23 @@ permissions:
 jobs:
   run-nba:
     runs-on: [self-hosted, shared-runner]
-    timeout-minutes: 360   # 6-hour hard cap
+    # Matches nfl.yml: a 1:30 AM ET start must survive until the last game's
+    # second snapshot that evening (and a night-before manual start).
+    timeout-minutes: 1800
 
     env:
       TICKETMASTER_API_KEY: ${{ secrets.TICKETMASTER_API_KEY }}
       SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      TELEGRAM_BOT_TOKEN:   ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID:     ${{ secrets.TELEGRAM_CHAT_ID }}
       GITHUB_TOKEN:         ${{ secrets.GITHUB_TOKEN }}
       GIT_USER_NAME:        "github-actions[bot]"
       GIT_USER_EMAIL:       "github-actions[bot]@users.noreply.github.com"
       HEADLESS_BROWSER:     "0"
       PYTHONUNBUFFERED:     "1"
+      NBA_GAME_DATE:        ${{ github.event.inputs.game_date }}
+      NBA_TEAMS:            ${{ github.event.inputs.teams || 'hawks,warriors' }}
 
     steps:
       - name: Checkout repo
@@ -43,6 +60,12 @@ jobs:
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      # Same as nfl.yml: a cancelled job can leave per-team subprocesses
+      # behind. The leading space matters: this runner shares a Mac with the
+      # NFL runner, and " run_game.py" must not match "nfl_run_game.py".
+      - name: Clean up orphaned scrapers from a previous cancelled run
+        run: pkill -f " run_game\.py" || true
 
       - name: Run NBA daily runner
         run: |

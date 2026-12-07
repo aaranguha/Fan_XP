@@ -14,7 +14,7 @@
 #    tests, render.yaml). Otherwise the live site was already flaky (e.g. a
 #    Render outage during a test-only push): no revert, just an issue.
 #  - Anything red that the push caused: the pushed commits are reverted (newest first, "NFL
-#    auto-update" data commits are never reverted) and pushed to main, the
+#    auto-update"/"NBA auto-update" data commits are never reverted) and pushed to main, the
 #    redeploy is smoke-checked again, and a "[deploy-guard] Rolled back ..."
 #    issue is opened. If a revert is impossible (first push, merge commit,
 #    conflict, manual run) it only opens a "could NOT auto-revert" issue.
@@ -234,9 +234,9 @@ jobs:
           else
             # Newest first, data commits excluded (they bypass this workflow
             # anyway, but never undo scraped data).
-            commits=$(git log --no-merges --format='%H %s' "$BEFORE..$SHA" | grep -v ' NFL auto-update' || true)
+            commits=$(git log --no-merges --format='%H %s' "$BEFORE..$SHA" | grep -vE ' (NFL|NBA) auto-update' || true)
             if [ -z "$commits" ]; then
-              cannot="no revertable commits in $BEFORE..$SHA (only NFL auto-update commits)"
+              cannot="no revertable commits in $BEFORE..$SHA (only NFL/NBA auto-update commits)"
             fi
           fi
 

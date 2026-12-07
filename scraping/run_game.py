@@ -4,10 +4,11 @@ run_game.py
 Automated game-day runner. Call once on game day and it handles everything:
   1. Look up the next home game for the given team (1 TM API call total).
   2. Sleep until 1hr before tip-off → scrape pre_game snapshot.
-  3. Poll the live NBA game clock every 30s → scrape halftime snapshot when
-     Q2 hits ≤2 min remaining (falls back to 52 min after tip-off if live
-     data is unavailable).
-  4. Run the no-show comparison and print the report.
+  3. Poll the live NBA game clock every 30s → scrape the second snapshot
+     when Q2 hits ≤6 min remaining (falls back to 40 min after tip-off if
+     live data is unavailable).
+  4. Gate the snapshot pair (same checks as NFL), record no-shows, and send
+     one Telegram outcome message for teams in NBA_TELEGRAM_TEAMS.
 
 Usage:
     python run_game.py <team_slug>
@@ -47,18 +48,29 @@ from fetch_listings import (
 )
 from compare_snapshots import (
     load_csv,
-    compare,
     save_no_shows,
     print_report,
 )
+from nfl_run_game import evaluate_snapshot_quality, MIN_HALFTIME_RATIO
+from telegram_notify import send_telegram
 
 
 # ── Timing config ──────────────────────────────────────────────────────────────
 PRE_GAME_OFFSET_MIN   = 60   # scrape this many minutes BEFORE tip-off
-HALFTIME_FALLBACK_MIN = 52   # fallback offset AFTER tip-off if live clock unavailable
+# Refuse a "pre-game" baseline this close to tip-off, same as NFL: a late
+# baseline compared against the second snapshot fabricates no-shows.
+MIN_PREGAME_LEAD_MIN  = 20
+# The second snapshot moved earlier on 2026-12-07 (was Q2 <=2 min / 52 min,
+# Warriors 80 min). NFL showed TM's resale marketplace thins out as a game
+# goes on (CLAUDE.md 4.2), so we take it around the middle of Q2 instead of
+# right at the buzzer. Q2 <=6 min is ~40 min after tip-off.
+HALFTIME_FALLBACK_MIN = 40   # fallback offset AFTER tip-off if live clock unavailable
 POLL_INTERVAL_SEC     = 30   # how often to check the live game clock
-Q2_TRIGGER_MIN        = 2    # trigger halftime scrape when Q2 clock ≤ this many minutes
-Q2_REFRESH_MIN        = 6    # re-navigate event URL to refresh endpoints when Q2 clock ≤ this many minutes
+Q2_TRIGGER_MIN        = 6    # trigger halftime scrape when Q2 clock ≤ this many minutes
+Q2_REFRESH_MIN        = 9    # re-navigate event URL to refresh endpoints when Q2 clock ≤ this many minutes
+
+# The founder only wants Telegram outcomes for these teams' games.
+NBA_TELEGRAM_TEAMS = {"warriors"}
 WARM_INTERVAL_MIN     = 25   # how often to refresh TM page during keep-alive wait
 
 # Teams that keep the browser open between pre-game and halftime to avoid bot detection
@@ -188,6 +200,12 @@ def wait_for_halftime(tipoff: datetime, nba_city: str, warm_page=None, fallback_
             print(f"  Live poll error: {e}")
 
         time.sleep(POLL_INTERVAL_SEC)
+
+
+def notify_scrape_status(team_slug: str, message: str) -> None:
+    """One Telegram outcome message per game, only for NBA_TELEGRAM_TEAMS."""
+    if team_slug in NBA_TELEGRAM_TEAMS:
+        send_telegram(message)
 
 
 def get_opponent_record(opponent_name: str) -> dict:
@@ -380,11 +398,22 @@ def main():
 
     endpoints_path = os.path.join(gdir, "endpoints.json")
     browser_session = None
+    game_label = f"{team['slug'].title()} vs {_meta.get('opponent') or name} ({game_dt})"
     try:
         # ── Snapshot 1: pre-game ───────────────────────────────────────────────
         sleep_until(pre_game_time, "pre_game")
-        # Jitter 0–4 min so simultaneous runners don't all hit TM at once
-        jitter = random.randint(0, 240)
+        lead_s = (tipoff - datetime.now(timezone.utc)).total_seconds() - MIN_PREGAME_LEAD_MIN * 60
+        if lead_s <= 0 and not os.path.isfile(pg_csv):
+            mins_late = (datetime.now(timezone.utc) - pre_game_time).total_seconds() / 60
+            msg = (f"{game_label}: NOT scraped. The runner started {mins_late:.0f} min after the "
+                   f"pre-game window (tip-off {tipoff.strftime('%H:%M UTC')}), too late for a "
+                   f"real baseline. Nothing recorded.")
+            print(f"  {msg}")
+            notify_scrape_status(team["slug"], f"❌ {msg}")
+            return
+        # Jitter 0–4 min so simultaneous runners don't all hit TM at once,
+        # never pushing the scrape inside MIN_PREGAME_LEAD_MIN.
+        jitter = random.randint(0, max(0, min(240, int(lead_s))))
         if jitter:
             print(f"  [jitter] Waiting {jitter}s before scrape to avoid simultaneous requests...")
             time.sleep(jitter)
@@ -392,11 +421,15 @@ def main():
             print("  [keep-alive] Launching persistent browser session...")
             browser_session = launch_browser_session(team["slug"])
         # For keep-alive teams, save XHR endpoints during pre-game for reuse at halftime
-        pre_rows = run_snapshot(
-            event, url, "pre_game", pg_csv,
-            max_retries=max_retries, team_slug=team["slug"], session=browser_session,
-            save_endpoints_path=endpoints_path if keep_alive else None,
-        )
+        try:
+            pre_rows = run_snapshot(
+                event, url, "pre_game", pg_csv,
+                max_retries=max_retries, team_slug=team["slug"], session=browser_session,
+                save_endpoints_path=endpoints_path if keep_alive else None,
+            )
+        except Exception as e:
+            notify_scrape_status(team["slug"], f"❌ {game_label}: NOT scraped. Pre-game scrape failed: {e}")
+            raise
         supabase_client.insert_listings(_game_id, pre_rows, "pre_game", team["slug"], game_dt)
 
         # ── Snapshot 2: halftime (live clock) ─────────────────────────────────
@@ -438,18 +471,45 @@ def main():
                     print(f"  [keep-alive] Direct endpoint scrape failed ({e}) — falling back to full page load.")
                     ht_rows = run_snapshot(event, url, "halftime", ht_csv, max_retries=max_retries, team_slug=team["slug"], session=browser_session)
         else:
-            ht_rows = run_snapshot(event, url, "halftime", ht_csv, max_retries=max_retries, team_slug=team["slug"], session=browser_session)
+            try:
+                ht_rows = run_snapshot(event, url, "halftime", ht_csv, max_retries=max_retries, team_slug=team["slug"], session=browser_session)
+            except Exception as e:
+                notify_scrape_status(team["slug"], f"❌ {game_label}: NOT scraped. Halftime scrape failed: {e}")
+                raise
 
         supabase_client.insert_listings(_game_id, ht_rows, "halftime", team["slug"], game_dt)
 
-        # ── Compare ────────────────────────────────────────────────────────────
+        # ── Compare (same trust gates as NFL, see evaluate_snapshot_quality) ──
         print("\nComparing snapshots...")
-        pre_rows = load_csv(pg_csv)
-        ht_rows  = load_csv(ht_csv)
-        no_shows = compare(pre_rows, ht_rows)
+        pre_rows = load_csv(pg_csv) if os.path.isfile(pg_csv) else []
+        ht_rows  = load_csv(ht_csv) if os.path.isfile(ht_csv) else []
+        evaluation = evaluate_snapshot_quality(pre_rows, ht_rows)
+
+        if evaluation.verdict == "no_pregame":
+            notify_scrape_status(team["slug"], f"❌ {game_label}: NOT scraped. Pre-game scrape found 0 "
+                                               f"listings (page off-sale or blocked). Nothing recorded.")
+            return
+        if evaluation.verdict == "marketplace_collapsed":
+            msg = (f"Halftime listings collapsed to {len(ht_rows)} from {len(pre_rows)} pre-game "
+                   f"(below {MIN_HALFTIME_RATIO:.0%}), likely TM closing out listings, not real "
+                   f"no-shows. Skipping no-show insert.")
+            print(f"  {msg}")
+            notify_scrape_status(team["slug"], f"⚠️ {game_label}: scraped but no-shows NOT recorded. {msg}")
+            return
+        no_shows = evaluation.no_shows
+        if evaluation.verdict == "impossible_no_shows":
+            msg = (f"{len(no_shows)} no-shows exceeds the smaller snapshot (pre-game {len(pre_rows)}, "
+                   f"halftime {len(ht_rows)}), almost certainly mismatched snapshots. Skipping insert.")
+            print(f"  {msg}")
+            notify_scrape_status(team["slug"], f"⚠️ {game_label}: scraped but no-shows NOT recorded. {msg}")
+            return
+
         save_no_shows(no_shows, noshows)
         supabase_client.insert_no_shows(_game_id, no_shows, team["slug"], game_dt)
         print_report(pre_rows, ht_rows, no_shows, noshows)
+        notify_scrape_status(team["slug"], f"✅ {game_label}: scraped. {len(pre_rows):,} seats listed "
+                                           f"pre-game, {len(ht_rows):,} at halftime, "
+                                           f"{len(no_shows):,} no-shows recorded.")
 
     except Exception as e:
         # Clean up folder if no CSV data was saved

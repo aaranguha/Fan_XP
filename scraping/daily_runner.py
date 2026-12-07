@@ -23,10 +23,22 @@ import sys
 import time
 from datetime import datetime
 
+from zoneinfo import ZoneInfo
+
 import requests
 from teams import TEAMS, data_dir
 
 PYTHON = sys.executable
+EASTERN = ZoneInfo("America/New_York")
+
+# Teams to scrape. Restarted 2026-12-07 with just two teams (Hawks for the
+# Atlanta/CREATE-X pilot pitch, Warriors locally) to keep TM traffic low next
+# to the NFL runner on the same Mac. Override with NBA_TEAMS="a,b,c" or "all".
+DEFAULT_NBA_TEAMS = "hawks,warriors"
+
+# Same reasoning as nfl_runner.SCHEDULE_RETRY_MAX_S: one network blip on the
+# schedule lookup must not lose the whole day.
+SCHEDULE_RETRY_MAX_S = 30 * 60
 
 # NBA team tricode → our slug (stable across seasons)
 NBA_TRICODE_TO_SLUG = {
@@ -106,6 +118,31 @@ def get_home_teams_today(today: str) -> list[str]:
     return slugs
 
 
+def get_home_teams_with_retry(today: str, sleep=time.sleep) -> list[str]:
+    """get_home_teams_today(), retrying network errors with backoff (30s
+    doubling to 5 min) for up to SCHEDULE_RETRY_MAX_S."""
+    waited, delay = 0, 30
+    while True:
+        try:
+            return get_home_teams_today(today)
+        except requests.RequestException as e:
+            if waited + delay > SCHEDULE_RETRY_MAX_S:
+                raise
+            print(f"  Schedule fetch failed: {e}. Retrying in {delay}s...")
+            sleep(delay)
+            waited += delay
+            delay = min(delay * 2, 300)
+
+
+def allowed_teams(slugs: list[str], setting: str | None = None) -> list[str]:
+    """Keep only the teams in NBA_TEAMS ("all" keeps everything)."""
+    setting = (setting if setting is not None else os.getenv("NBA_TEAMS", DEFAULT_NBA_TEAMS)).strip().lower()
+    if setting == "all":
+        return slugs
+    allowed = {t.strip() for t in setting.split(",") if t.strip()}
+    return [s for s in slugs if s in allowed]
+
+
 def launch_team(slug: str, today: str) -> subprocess.Popen:
     """
     Launch run_game.py for a team as a background process.
@@ -130,15 +167,23 @@ def launch_team(slug: str, today: str) -> subprocess.Popen:
 
 
 def main():
-    today = datetime.now().strftime("%Y-%m-%d")
+    # NBA_GAME_DATE lets a manual dispatch target a specific day; otherwise
+    # "today" is the Eastern date (the 1:30 AM ET trigger is still the
+    # previous evening on the Pacific-time runner Mac).
+    today = os.getenv("NBA_GAME_DATE", "").strip() or datetime.now(EASTERN).strftime("%Y-%m-%d")
     print(f"[{today}] Checking today's NBA schedule...")
 
     try:
-        slugs = get_home_teams_today(today)
+        slugs = get_home_teams_with_retry(today)
     except Exception as e:
         print(f"Error fetching schedule: {e}")
         sys.exit(1)
 
+    all_slugs = slugs
+    slugs = allowed_teams(slugs)
+    if all_slugs and not slugs:
+        print(f"No home games today for the teams we track ({os.getenv('NBA_TEAMS', DEFAULT_NBA_TEAMS)}).")
+        return
     if not slugs:
         print("No home games today.")
         return
@@ -206,7 +251,7 @@ def main():
                 print(f"  [{slug}] HTML generation failed:\n{result.stderr.strip()}")
 
         print("\nCommitting and pushing to GitHub (triggers Vercel deploy)...")
-        date_str = datetime.now().strftime("%Y-%m-%d")
+        date_str = today
         teams_str = ", ".join(succeeded)
 
         # On Railway, configure git credentials from environment variables
@@ -229,7 +274,9 @@ def main():
         subprocess.run(["git", "add", "data/", "../docs/"], check=True)
         subprocess.run([
             "git", "commit", "-m",
-            f"Auto-update {date_str}: {teams_str}"
+            # "NBA auto-update" (like "NFL auto-update") marks a data commit
+            # the deploy guard must never revert.
+            f"NBA auto-update {date_str}: {teams_str}"
         ], check=True)
         result = subprocess.run(["git", "push"])
         if result.returncode == 0:

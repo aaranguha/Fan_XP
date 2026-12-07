@@ -292,3 +292,24 @@ def test_draw_score_falls_back_to_default_formula_for_unrecognized_opponent(tmp_
     # slug_from_fullname() finds no match -> explicit fallback formula:
     # round(win_pct * 10 * 0.2 + 5 * 0.8, 2), win_pct defaults 0.5 -> 5.0
     assert meta["opponent_draw_score"] == 5.0
+
+
+# ── NBA restart (2026-12-07): Warriors-only Telegram, earlier second snapshot ─
+
+def test_telegram_only_for_warriors(monkeypatch):
+    sent = []
+    monkeypatch.setattr(run_game, "send_telegram", sent.append)
+    run_game.notify_scrape_status("hawks", "hawks msg")
+    run_game.notify_scrape_status("warriors", "warriors msg")
+    assert sent == ["warriors msg"]
+
+
+def test_second_snapshot_is_mid_q2_not_the_buzzer():
+    assert run_game.Q2_TRIGGER_MIN == 6
+    assert run_game.Q2_REFRESH_MIN > run_game.Q2_TRIGGER_MIN
+    assert run_game.HALFTIME_FALLBACK_MIN == 40
+
+
+def test_no_team_overrides_the_halftime_timing():
+    from teams import TEAMS
+    assert not [s for s, t in TEAMS.items() if "halftime_fallback_min" in t]

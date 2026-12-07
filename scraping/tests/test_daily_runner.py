@@ -239,3 +239,44 @@ def test_today_propagates_cdn_failure_when_both_sources_fail(monkeypatch):
 
     with pytest.raises(RuntimeError, match="NBA CDN 500"):
         daily_runner.get_home_teams_today("2026-11-05")
+
+
+# ── NBA restart (2026-12-07): team allowlist and schedule retry ─────────────
+
+def test_allowed_teams_defaults_to_hawks_and_warriors(monkeypatch):
+    monkeypatch.delenv("NBA_TEAMS", raising=False)
+    assert daily_runner.allowed_teams(["lakers", "warriors", "hawks"]) == ["warriors", "hawks"]
+
+
+def test_allowed_teams_all_keeps_everything():
+    assert daily_runner.allowed_teams(["lakers", "warriors"], "all") == ["lakers", "warriors"]
+
+
+def test_allowed_teams_custom_list_ignores_spaces_and_case():
+    assert daily_runner.allowed_teams(["lakers", "celtics", "warriors"], " Lakers , celtics ") == ["lakers", "celtics"]
+
+
+def test_schedule_retry_recovers_from_network_error(monkeypatch):
+    calls, sleeps = [], []
+
+    def flaky(today):
+        calls.append(today)
+        if len(calls) < 2:
+            raise daily_runner.requests.ConnectionError("dns")
+        return ["warriors"]
+
+    monkeypatch.setattr(daily_runner, "get_home_teams_today", flaky)
+    assert daily_runner.get_home_teams_with_retry("2026-12-08", sleep=sleeps.append) == ["warriors"]
+    assert sleeps == [30]
+
+
+def test_schedule_retry_gives_up_after_max_wait(monkeypatch):
+    sleeps = []
+
+    def down(today):
+        raise daily_runner.requests.ConnectionError("down")
+
+    monkeypatch.setattr(daily_runner, "get_home_teams_today", down)
+    with pytest.raises(daily_runner.requests.ConnectionError):
+        daily_runner.get_home_teams_with_retry("2026-12-08", sleep=sleeps.append)
+    assert sum(sleeps) <= daily_runner.SCHEDULE_RETRY_MAX_S

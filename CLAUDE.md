@@ -46,13 +46,22 @@ diff between the two snapshots is the whole product.
 
 ## 2. Current strategic focus (as of 2026-09-10)
 
-**NFL is the active focus.** MLB, WNBA, and NBA data pipelines exist, are
-built, and have captured real historical data, but their scraping workflows
-are currently **paused** (`gh workflow disable` on `mlb.yml`, `wnba.yml`,
-`nba.yml`) while the founder concentrates on getting NFL genuinely reliable
-and pitch-ready. Re-enabling them is a one-line `gh workflow enable` per
-workflow whenever that's the priority again — nothing else needs to change,
-their dedicated runner machine is sitting ready (see §5).
+**NFL is the active focus.** MLB and WNBA pipelines exist and have real
+historical data, but their workflows are **paused** (`gh workflow disable` on
+`mlb.yml`, `wnba.yml`).
+
+**NBA restarted 2026-12-07, Hawks and Warriors only** (`NBA_TEAMS`, default
+`hawks,warriors`; Hawks for the Atlanta/CREATE-X pilot pitch, Warriors
+locally). It now works like NFL: one `30 5 * * *` trigger plus a
+`game_date` dispatch input, each game sleeps to tip-off - 60 min, refuses a
+baseline within 20 min of tip-off, and the second snapshot is mid-Q2 (live
+clock Q2 <=6 min, fallback 40 min after tip-off; was Q2 <=2 min / 52 min,
+Warriors 80). The NFL trust gates (`evaluate_snapshot_quality`) apply.
+Telegram outcome messages go out for **Warriors games only**
+(`NBA_TELEGRAM_TEAMS`). Data commits are titled "NBA auto-update" so the
+deploy guard never reverts them. Both runners live on the same Intel Mac, so
+`nba.yml`'s orphan cleanup matches `" run_game\.py"` and never NFL's
+`nfl_run_game.py`.
 
 **Go-to-market plan**: pitch smaller/mid-market NFL teams first, potentially
 expanding to college football later (feasibility already checked — Ticketmaster's
@@ -541,8 +550,8 @@ sufficient for that.
 - Repo public/private decision (§5) — still undecided.
 - MLB historical no-show data may still contain corrupted rows from the
   duplicate-insert bug (§4.3) — not yet cleaned up.
-- MLB/WNBA/NBA workflows still paused (§2) — re-enable when that becomes the
-  priority again; `nfl-mac-runner` is ready and waiting.
+- MLB/WNBA workflows still paused (§2). NBA restarted 2026-12-07 for Hawks
+  and Warriors; widen `NBA_TEAMS` once a week runs clean (no TM blocks).
 - Twilio still in dry-run; A2P 10DLC registration not started.
 - Stripe still in test mode; no live account yet.
 - College football feasibility was checked and looks buildable (§2) but
