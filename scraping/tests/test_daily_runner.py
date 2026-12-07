@@ -280,3 +280,11 @@ def test_schedule_retry_gives_up_after_max_wait(monkeypatch):
     with pytest.raises(daily_runner.requests.ConnectionError):
         daily_runner.get_home_teams_with_retry("2026-12-08", sleep=sleeps.append)
     assert sum(sleeps) <= daily_runner.SCHEDULE_RETRY_MAX_S
+
+
+def test_espn_short_abbreviations_map_to_teams():
+    # ESPN uses "GS" for the Warriors (not the NBA's "GSW"), and similar
+    # short codes for five other teams; all must resolve.
+    m = daily_runner.NBA_TRICODE_TO_SLUG
+    assert m["GS"] == "warriors" and m["GSW"] == "warriors"
+    assert [m[c] for c in ("NY", "SA", "NO", "UTAH", "WSH")] == ["knicks", "spurs", "pelicans", "jazz", "wizards"]

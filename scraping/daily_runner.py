@@ -52,6 +52,11 @@ NBA_TRICODE_TO_SLUG = {
     "ORL": "magic",       "PHI": "76ers",        "PHX": "suns",
     "POR": "blazers",     "SAC": "kings",        "SAS": "spurs",
     "TOR": "raptors",     "UTA": "jazz",         "WAS": "wizards",
+    # ESPN's abbreviations for the teams where they differ from the NBA's.
+    # ESPN is the first schedule source, so without these every Warriors home
+    # game was silently skipped (ESPN says "GS", found 2026-12-07).
+    "GS":  "warriors",    "NY":  "knicks",       "SA":  "spurs",
+    "NO":  "pelicans",    "UTAH": "jazz",        "WSH": "wizards",
 }
 
 
