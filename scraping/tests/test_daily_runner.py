@@ -288,3 +288,18 @@ def test_espn_short_abbreviations_map_to_teams():
     m = daily_runner.NBA_TRICODE_TO_SLUG
     assert m["GS"] == "warriors" and m["GSW"] == "warriors"
     assert [m[c] for c in ("NY", "SA", "NO", "UTAH", "WSH")] == ["knicks", "spurs", "pelicans", "jazz", "wizards"]
+
+
+def test_print_log_tail_shows_end_of_failed_teams_log(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data" / "warriors").mkdir(parents=True)
+    (tmp_path / "data" / "warriors" / "game.log").write_text("\n".join(f"line {i}" for i in range(100)))
+    daily_runner.print_log_tail("warriors", lines=3)
+    out = capsys.readouterr().out
+    assert "line 99" in out and "line 97" in out and "line 96" not in out
+
+
+def test_print_log_tail_handles_missing_log(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    daily_runner.print_log_tail("hawks")
+    assert "no game.log" in capsys.readouterr().out

@@ -171,6 +171,24 @@ def launch_team(slug: str, today: str) -> subprocess.Popen:
     return proc, log_file
 
 
+def print_log_tail(slug: str, lines: int = 40) -> None:
+    """Copy the end of a failed team's game.log into this job's own output.
+    The cleanup below can delete a team's folder (log included) when a game
+    captured nothing, and checkout cleans the workspace on the next run:
+    on 2026-12-08/10 both NBA games failed and the reason was lost."""
+    path = f"{data_dir(slug)}/game.log"
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            tail = f.readlines()[-lines:]
+    except OSError:
+        print(f"  [{slug}] (no game.log to show)")
+        return
+    print(f"  ---- last {len(tail)} lines of {path} ----")
+    for line in tail:
+        print(f"  | {line.rstrip()}")
+    print("  ---- end of log ----")
+
+
 def main():
     # NBA_GAME_DATE lets a manual dispatch target a specific day; otherwise
     # "today" is the Eastern date (the 1:30 AM ET trigger is still the
@@ -210,7 +228,7 @@ def main():
     print(f"\nAll {len(procs)} runner(s) started. Waiting for games to complete...")
     print("(Each runner sleeps until its own game time — this may take many hours)\n")
 
-    succeeded = []
+    succeeded, failed = [], []
     for slug, proc, log_file in procs:
         proc.wait()
         log_file.close()
@@ -219,9 +237,13 @@ def main():
             succeeded.append(slug)
         elif proc.returncode == 2:
             status = "FAILED (Bot Detection)"
+            failed.append(slug)
         else:
             status = f"FAILED (exit {proc.returncode})"
+            failed.append(slug)
         print(f"  [{slug}] {status}")
+        if proc.returncode != 0:
+            print_log_tail(slug)
 
     # Remove empty game folders, then empty team folders
     for team_dir in os.listdir("data"):
@@ -290,6 +312,11 @@ def main():
             print("  git push failed — check SSH keys / remote access.")
 
     print("\nAll done. Check data/<team>/no_shows.csv for results.")
+    # A failed game must turn the job red, or nobody notices (the 12/08 and
+    # 12/10 NBA games both failed under a green "success" run).
+    if failed:
+        print(f"\nFailed: {', '.join(failed)}")
+        sys.exit(1)
 
 
 if __name__ == "__main__":
