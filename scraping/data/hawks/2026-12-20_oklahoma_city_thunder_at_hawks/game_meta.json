@@ -1,0 +1,15 @@
+{
+  "home_team": "hawks",
+  "opponent": "Oklahoma City Thunder",
+  "game_date": "2026-12-20",
+  "day_of_week": "Sunday",
+  "tipoff_local": "19:00",
+  "arena": "State Farm Arena",
+  "city": "Atlanta",
+  "home_draw_score": 6.6,
+  "opponent_draw_score": 7.34,
+  "game_appeal_score": 6.97,
+  "opponent_wins": 14,
+  "opponent_losses": 13,
+  "opponent_win_pct": 0.519
+}
