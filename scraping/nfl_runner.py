@@ -27,6 +27,7 @@ import requests
 from dotenv import load_dotenv
 
 from nfl_teams import NFL_TEAMS
+from cfb_events import events_on as cfb_events_on
 
 load_dotenv()
 
@@ -112,6 +113,18 @@ def get_home_teams_tm(today: str) -> list[str]:
     return deduped
 
 
+def launch_cfb_event(ev_slug: str) -> tuple:
+    """College games ride along in the NFL job (both runners are busy all day
+    with the NFL and NBA jobs, so a separate job would never get a runner)."""
+    log_dir = f"data/cfb/{ev_slug}"
+    os.makedirs(log_dir, exist_ok=True)
+    log_file = open(f"{log_dir}/game.log", "a")
+    log_file.write(f"\n{'='*54}\n  Run started: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n{'='*54}\n")
+    log_file.flush()
+    proc = subprocess.Popen([PYTHON, "cfb_run_game.py", ev_slug], stdout=log_file, stderr=log_file)
+    return proc, log_file
+
+
 def launch_team(slug: str, today: str) -> tuple:
     log_dir  = f"data/nfl/{slug}"
     os.makedirs(log_dir, exist_ok=True)
@@ -169,25 +182,35 @@ def main():
         print(f"Error fetching NFL schedule: {e}")
         sys.exit(1)
 
-    if not slugs:
+    cfb_today = [e["slug"] for e in cfb_events_on(today)]
+    if cfb_today:
+        print(f"  College games today: {', '.join(cfb_today)}")
+
+    if not slugs and not cfb_today:
         print("No NFL home games today.")
         return
 
-    print(f"\nLaunching {len(slugs)} game runner(s)...\n")
+    print(f"\nLaunching {len(slugs) + len(cfb_today)} game runner(s)...\n")
 
+    # (name, proc, log_file, log_path); college names are "cfb:<event>".
     procs = []
     for i, slug in enumerate(slugs):
         if i > 0:
             time.sleep(5)
         proc, log_file = launch_team(slug, today)
-        procs.append((slug, proc, log_file))
+        procs.append((slug, proc, log_file, f"data/nfl/{slug}/game.log"))
         print(f"  [{slug}] PID {proc.pid}  →  data/nfl/{slug}/game.log")
+    for ev_slug in cfb_today:
+        time.sleep(5)
+        proc, log_file = launch_cfb_event(ev_slug)
+        procs.append((f"cfb:{ev_slug}", proc, log_file, f"data/cfb/{ev_slug}/game.log"))
+        print(f"  [cfb:{ev_slug}] PID {proc.pid}  →  data/cfb/{ev_slug}/game.log")
 
     print(f"\nAll {len(procs)} runner(s) started. Waiting for completion...\n")
 
     succeeded = []
     failed = []
-    for slug, proc, log_file in procs:
+    for slug, proc, log_file, log_path in procs:
         proc.wait()
         log_file.close()
         if proc.returncode == 0:
@@ -199,7 +222,6 @@ def main():
         else:
             print(f"  [{slug}] FAILED (exit {proc.returncode})")
             failed.append(slug)
-            log_path = f"data/nfl/{slug}/game.log"
             try:
                 with open(log_path) as f:
                     tail = f.readlines()[-30:]
@@ -210,11 +232,22 @@ def main():
             except OSError as e:
                 print(f"    (could not read {log_path}: {e})")
 
-    if succeeded:
+    nfl_succeeded = [s for s in succeeded if not s.startswith("cfb:")]
+    cfb_succeeded = [s for s in succeeded if s.startswith("cfb:")]
+
+    if cfb_succeeded:
+        print("\nRegenerating the college football dashboard...")
+        try:
+            subprocess.run([PYTHON, "generate_cfb_dashboard.py"], check=True)
+            print("  docs/cfb.html regenerated")
+        except Exception as e:
+            print(f"  college dashboard generation failed: {e}")
+
+    if nfl_succeeded:
         # Regenerate HTML story pages for ALL teams (reads from Supabase, so
         # any team with prior data will also get refreshed pages)
         print("\nRegenerating NFL story pages...")
-        all_slugs = list(NFL_TEAMS.keys()) if len(succeeded) > 1 else succeeded
+        all_slugs = list(NFL_TEAMS.keys()) if len(nfl_succeeded) > 1 else nfl_succeeded
         for slug in all_slugs:
             try:
                 subprocess.run([PYTHON, "generate_nfl_story.py", slug], check=True)
@@ -228,7 +261,7 @@ def main():
         # with captured venue geometry (data/{slug}/seatmap_geo.json) have
         # a seat map to regenerate at all.
         print("\nRegenerating seat maps for tonight's teams...")
-        for slug in succeeded:
+        for slug in nfl_succeeded:
             if not os.path.isfile(f"data/{slug}/seatmap_geo.json"):
                 print(f"  [{slug}] no captured geometry — skipping seat map")
                 continue
@@ -239,6 +272,7 @@ def main():
             except Exception as e:
                 print(f"  [{slug}] seat map regeneration failed: {e}")
 
+    if succeeded:
         print(f"\nCommitting and pushing to GitHub...")
         date_str  = datetime.now().strftime("%Y-%m-%d")
         teams_str = ", ".join(succeeded)

@@ -91,7 +91,9 @@ jobs:
       # and duplicated a pregame/halftime cycle a completed run had already
       # done. Kill any leftover instances before this run starts its own.
       - name: Clean up orphaned scrapers from a previous cancelled run
-        run: pkill -f "nfl_run_game.py" || true
+        run: |
+          pkill -f "nfl_run_game.py" || true
+          pkill -f "cfb_run_game.py" || true
 
       - name: Run NFL daily runner
         run: |
@@ -103,5 +105,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nfl-game-logs
-          path: scraping/data/nfl/**/game.log
+          path: |
+            scraping/data/nfl/**/game.log
+            scraping/data/cfb/**/game.log
           if-no-files-found: ignore
