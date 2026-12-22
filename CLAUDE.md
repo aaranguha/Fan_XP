@@ -63,6 +63,21 @@ deploy guard never reverts them. Both runners live on the same Intel Mac, so
 `nba.yml`'s orphan cleanup matches `" run_game\.py"` and never NFL's
 `nfl_run_game.py`.
 
+**College football (bowl season 2026-27, added 2026-12-22)**: for a Georgia
+Tech design-partner pitch. Games are listed by Ticketmaster event in
+`scraping/cfb_events.py` (CFP games + big bowls; neutral sites, so no home
+team). `cfb_run_game.py` reuses nfl_run_game's snapshot/retry/gate code
+(pre-game at kickoff - 60, second snapshot at kickoff + 45, no live clock)
+and stores everything with `league="cfb"` in the existing tables (no new
+schema). College games ride along in the **NFL job** (`nfl_runner.py`
+launches today's `cfb_events.events_on(date)`), because both runners are busy
+all day with the NFL and NBA jobs. One Telegram outcome per college game.
+`generate_cfb_dashboard.py` builds `docs/cfb.html` (every empty seat with
+section/row/seat/price, per-game totals, top sections, conservative recapture
+model). Some bowls sell outside Ticketmaster's seat map (the Pinstripe Bowl
+page loads but never fetches inventory): smoke-test a new event before adding
+it. Add the national championship once its Ticketmaster event exists.
+
 **Go-to-market plan**: pitch smaller/mid-market NFL teams first, potentially
 expanding to college football later (feasibility already checked — Ticketmaster's
 API returns college football events under the same query the NFL runner uses;
