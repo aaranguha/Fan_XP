@@ -50,9 +50,11 @@ Leagues: `nfl`, `nba`, `cfb` (college events), `mlb`, `wnba`.
 
 ## Decisions and lessons (the WHY)
 
-- **Not every game's files are in git.** The runners keep captures in their
-  own checkout; only some are committed. Rebuilding a seat map on a laptop can
-  show the honest "preview" state even when the runner has real data.
+- **Any cleanup must stay inside its own league's folder.** The old NBA
+  cleanup walked all of `data/` and deleted 1,191 other-league files in two
+  commits before anyone noticed (restored 2026-12-22). Scope every delete to
+  `paths.games_dir(<league>)`, and check data commits for unexpected
+  deletions.
 - **Never edit captured CSVs by hand.** Fix bad data in Supabase (the API
   hides known-bad games) and let the builders regenerate pages.
 - **Logs (`*.log`) and `nightly_report.txt` are git-ignored.**
