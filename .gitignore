@@ -1,6 +1,9 @@
 # Secrets
 .env
 
+# Aaran's private notes (applications, interview prep): never published
+notes/
+
 # Persistent Chrome profiles for TM and SeatGeek scraping
 .tm_chrome_profile/
 .sg_chrome_profile/
@@ -22,6 +25,7 @@ __pycache__/
 *.pyc
 *.pyo
 .venv/
+.pytest_cache/
 output/
 
 # macOS

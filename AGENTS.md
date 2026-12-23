@@ -33,6 +33,11 @@ Fan XP is split into areas. Each area folder has its own **sub-brain**
 | Website | `docs/` | `frontend/site/` | `docs/AGENTS.md` |
 | Ops (workflows, runners, deploy guard, agents) | `.github/`, `scripts/` | `ops/` | `.github/AGENTS.md` |
 
+Also at the top level: `README.md` (the human-readable map), `notes/`
+(Aaran's private notes, git-ignored, never read or published by agents unless
+asked), and config that hosting requires at the root (`render.yaml`,
+`vercel.json`, `.vercelignore`, `requirements.txt`, `.env.example`).
+
 **The rule, for every change made through any prompt:**
 1. Update the **sub-brain of every folder you touched**: fix the WHAT so it's
    still true, and add a dated line to its *Change log* saying what changed
@@ -160,6 +165,11 @@ and add tests. Details in each sub-brain.
 
 ## Change log (cross-cutting; newest first, max 20)
 
+- **2026-12-22** Top level tidied: deleted unused Railway config (`Dockerfile`,
+  `railway.toml`), moved personal notes into git-ignored `notes/`, added
+  `README.md` as the map, hid caches in VS Code. Why: opening the folder
+  should show the areas, not clutter; the full folder move waits for
+  2027-01-15 so nothing live breaks during bowl season.
 - **2026-12-22** Brain tree created: this main brain plus sub-brains per area,
   `AGENTS.md` canonical with `CLAUDE.md` importing it. Why: one source of
   truth any tool can read, and every change records its WHY next to the code.

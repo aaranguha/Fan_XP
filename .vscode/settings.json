@@ -1,0 +1,10 @@
+{
+  // Hide caches and environments in the file explorer so the top level shows
+  // only the real areas (see AGENTS.md for the map).
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/.pytest_cache": true,
+    ".venv": true,
+    "**/.DS_Store": true
+  }
+}
