@@ -97,7 +97,7 @@ jobs:
 
       - name: Run NFL daily runner
         run: |
-          cd scraping
+          cd scrapers
           ../.venv/bin/python nfl_runner.py
 
       - name: Upload game logs
@@ -106,6 +106,6 @@ jobs:
         with:
           name: nfl-game-logs
           path: |
-            scraping/data/nfl/**/game.log
-            scraping/data/cfb/**/game.log
+            data/games/nfl/**/game.log
+            data/games/cfb/**/game.log
           if-no-files-found: ignore

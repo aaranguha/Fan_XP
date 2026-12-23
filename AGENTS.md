@@ -26,12 +26,17 @@ Fan XP is split into areas. Each area folder has its own **sub-brain**
 **WHAT** (what lives there, how it works, how to run and test it) and the
 **WHY** (why it exists, why it's built this way, the hard-won lessons).
 
-| Area | Folder today | Folder after the Jan 2027 move | Sub-brain |
+| Area | Folder | What's in it | Sub-brain |
 |---|---|---|---|
-| Scrapers + page builders + captured data | `scraping/` | `scrapers/`, `frontend/builders/`, `data/` | `scraping/AGENTS.md` |
-| Backend API | `fanxp_app/` | `backend/` | `fanxp_app/AGENTS.md` |
-| Website | `docs/` | `frontend/site/` | `docs/AGENTS.md` |
-| Ops (workflows, runners, deploy guard, agents) | `.github/`, `scripts/` | `ops/` | `.github/AGENTS.md` |
+| Scrapers | `scrapers/` | Data capture, per-league runners, page builders (for now), `paths.py` | `scrapers/AGENTS.md` |
+| Data | `data/` | `games/<league>/…` captured games, `venues/<league>/…` stadium geometry | `data/AGENTS.md` |
+| Frontend | `frontend/` | `site/` (what Vercel serves), `sales/` (capability statement) | `frontend/AGENTS.md` |
+| Backend | `backend/` | Flask API on Render: claims, accounts, payments, SMS, bot | `backend/AGENTS.md` |
+| Ops | `ops/` + `.github/workflows/` | Workflows, runners, deploy guard, smoke check, cloud agents | `ops/AGENTS.md` |
+
+**Phase 2 (no special window needed):** split inside areas: page builders to
+`frontend/builders/`, `scrapers/` into `core/`, `leagues/`, `tools/`, and
+`backend/` by feature. Code changes, not moves, so any quiet day works.
 
 Also at the top level: `README.md` (the human-readable map), `notes/`
 (Aaran's private notes, git-ignored, never read or published by agents unless
@@ -84,7 +89,7 @@ show all of them.
   Ticketmaster traffic low. Hawks for the Atlanta/CREATE-X pitch, Warriors
   locally. Widen after a clean week.
 - **College football (bowl season 2026-27)**: 15 CFP and bowl games, for a
-  Georgia Tech design-partner pitch. Dashboard at `docs/cfb.html`.
+  Georgia Tech design-partner pitch. Dashboard at `frontend/site/cfb.html`.
 - **MLB and WNBA are paused** (workflows disabled). Their historical data is
   real; MLB's pre-fix data may contain duplicate-insert corruption.
 - **Founder's focus through end of 2026 is customer discovery**; the cloud
@@ -102,10 +107,8 @@ show all of them.
   request. Fixed price only, unless the founder asks again.
 - **Repo is public** (methodology visible to anyone). Undecided whether to
   make it private; raise it, don't decide it.
-- **Planned restructure:** physically move code into `scrapers/`, `backend/`,
-  `frontend/` (site + builders), `data/`, `ops/` **after 2027-01-15** (end of
-  the CFP semis), when nothing live depends on the current paths. Render,
-  Vercel, workflows, runners and the deploy guard all point at today's paths.
+- **Public URLs never change.** Site pages have been shared with programs,
+  investors and teams; file names in `frontend/site/` stay stable.
 
 ## 3. How the parts connect
 
@@ -113,14 +116,15 @@ show all of them.
 Ticketmaster event pages
         │  (Playwright on the self-hosted Intel Mac runner)
         ▼
-scraping/   pre-game + mid-game snapshots → compare → trust gates
+scrapers/   pre-game + mid-game snapshots → compare → trust gates
+        │   (files written to data/games/…, geometry in data/venues/…)
         │
         ▼
 Supabase    games, listings, no_shows (league = nfl/nba/cfb/mlb/wnba)
    │                                   │
    │ read by page builders             │ read live by the API
    ▼                                   ▼
-docs/  (static site on Vercel)   fanxp_app/  (Flask API on Render)
+frontend/site/  (static, Vercel)   backend/  (Flask API on Render)
    │  seat maps call the API ◄─────────┘   accounts, claims, Stripe, Twilio,
    │                                        Telegram bot
    ▼
@@ -137,7 +141,7 @@ and add tests. Details in each sub-brain.
   (scrapers), and in Render's dashboard (API). Adding one locally does not
   propagate anywhere. Which machine has which keys: the private brain (`~/.brain/memory/systems.md`).
 - **Two requirements files:** root `requirements.txt` (workflows) and
-  `fanxp_app/requirements.txt` (Render). An API dependency goes in both,
+  `backend/requirements.txt` (Render). An API dependency goes in both,
   pinned (unpinned stripe 16.0.0 once broke every checkout).
 - **Supabase free tier auto-pauses** after about a week idle and takes the
   whole product down; restoring took 20+ minutes. If anything says Supabase is
@@ -154,17 +158,24 @@ and add tests. Details in each sub-brain.
   scraping itself works (smoke test). Failed-game logs now print in the job
   output; next games reveal the cause.
 - Cloud agents and runner-machine follow-ups: see the private brain (`~/.brain/memory/systems.md`).
-- Add the CFP national championship to `scraping/cfb_events.py` once it's on
+- Add the CFP national championship to `scrapers/cfb_events.py` once it's on
   Ticketmaster.
 - Twilio still dry-run (A2P 10DLC not started); Stripe still test mode.
 - Google sign-in needs a Google Cloud OAuth client and Supabase provider setup
   (Aaran).
 - Repo public/private decision.
 - MLB historical rows possibly corrupted; not cleaned.
-- Code restructure into the new folders after 2027-01-15.
+- Restructure phase 2 (builders to `frontend/builders/`, `scrapers/` into
+  `core/`/`leagues/`/`tools/`, `backend/` by feature).
 
 ## Change log (cross-cutting; newest first, max 20)
 
+- **2026-12-22** Restructure phase 1: `scraping/` → `scrapers/`, captured data →
+  `data/games/<league>/` and `data/venues/<league>/`, `docs/` →
+  `frontend/site/` (URLs unchanged), `fanxp_app/` → `backend/`, `scripts/` →
+  `ops/`; all paths go through `scrapers/paths.py`; workflows, deploy guard,
+  Render and Vercel config updated. Why: each folder has one job an agent can
+  find; done on a no-game day so nothing live broke.
 - **2026-12-22** Top level tidied: deleted unused Railway config (`Dockerfile`,
   `railway.toml`), moved personal notes into git-ignored `notes/`, added
   `README.md` as the map, hid caches in VS Code. Why: opening the folder

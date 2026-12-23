@@ -9,9 +9,9 @@ notes/
 .sg_chrome_profile/
 
 # Logs only — scraped CSVs are tracked
-scraping/data/*.log
-scraping/data/nightly_report.txt
-scraping/data/**/*.log
+data/*.log
+data/nightly_report.txt
+data/**/*.log
 
 # Debug artifacts only
 warriors_listings.csv

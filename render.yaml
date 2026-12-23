@@ -3,7 +3,7 @@ services:
     name: fanxp-api
     runtime: python
     plan: free
-    rootDir: fanxp_app
+    rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn fanxp_api:app --bind 0.0.0.0:$PORT
     healthCheckPath: /healthz

@@ -2,15 +2,15 @@
 #
 # Usage notes
 #  - Runs after every push to main (except pushes that only touch
-#    scraping/data/**) and on manual dispatch (gh workflow run deploy-guard.yml).
+#    data/**) and on manual dispatch (gh workflow run deploy-guard.yml).
 #  - Runs both test suites, waits for the Vercel ("Production") and Render
 #    ("main - fanxp-api") deployments of the pushed sha, then runs
-#    scripts/smoke_check.py against the live site and API. Render's /healthz
-#    commit is only checked when the push touched fanxp_app/ or render.yaml.
+#    ops/smoke_check.py against the live site and API. Render's /healthz
+#    commit is only checked when the push touched backend/ or render.yaml.
 #  - All green: the `last-good` git tag moves to the pushed sha.
 #  - Only a push that could have caused the failure is reverted: failing
 #    tests always count; a failed deploy or live check only counts when the
-#    push changed something deployed (docs/, vercel.json, the API outside its
+#    push changed something deployed (frontend/site/, vercel.json, the API outside its
 #    tests, render.yaml). Otherwise the live site was already flaky (e.g. a
 #    Render outage during a test-only push): no revert, just an issue.
 #  - Anything red that the push caused: the pushed commits are reverted (newest first, "NFL
@@ -28,7 +28,7 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      - "scraping/data/**"
+      - "data/**"
   workflow_dispatch:
 
 permissions:
@@ -78,12 +78,12 @@ jobs:
             echo "RANGE_OK=1" >> "$GITHUB_ENV"
             files=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
             # API tests don't change what Render serves.
-            if echo "$files" | grep -vE '^fanxp_app/tests/' | grep -qE '^(fanxp_app/|render\.yaml$)'; then
+            if echo "$files" | grep -vE '^backend/tests/' | grep -qE '^(backend/|render\.yaml$)'; then
               echo "APP_TOUCHED=1" >> "$GITHUB_ENV"
             else
               echo "APP_TOUCHED=0" >> "$GITHUB_ENV"
             fi
-            if echo "$files" | grep -qE '^(docs/|vercel\.json$)'; then
+            if echo "$files" | grep -qE '^(frontend/site/|vercel\.json$|\.vercelignore$)'; then
               echo "SITE_TOUCHED=1" >> "$GITHUB_ENV"
             else
               echo "SITE_TOUCHED=0" >> "$GITHUB_ENV"
@@ -93,7 +93,7 @@ jobs:
       - name: Install dependencies
         id: install
         run: |
-          pip install -r requirements.txt -r fanxp_app/requirements.txt pytest playwright
+          pip install -r requirements.txt -r backend/requirements.txt pytest playwright
           playwright install --with-deps chromium
 
       # continue-on-error on the three checks below: we need to reach the
@@ -104,10 +104,10 @@ jobs:
         run: |
           set -o pipefail
           {
-            echo "== scraping/tests =="
-            (cd scraping && python -m pytest tests -q -x)
-            echo "== fanxp_app/tests =="
-            (cd fanxp_app && python -m pytest tests -q -x)
+            echo "== scrapers/tests =="
+            (cd scrapers && python -m pytest tests -q -x)
+            echo "== backend/tests =="
+            (cd backend && python -m pytest tests -q -x)
           } 2>&1 | tee "$RUNNER_TEMP/tests.log"
 
       - name: Wait for Vercel and Render deployments
@@ -167,7 +167,7 @@ jobs:
           # /healthz reports the commit Render serves; only meaningful when
           # this push actually redeploys the API.
           if [ "$APP_TOUCHED" = "1" ]; then args+=(--expect-commit "${{ github.sha }}"); fi
-          python scripts/smoke_check.py "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+          python ops/smoke_check.py "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/smoke.log"
           exit "${PIPESTATUS[0]}"
 
       - name: Mark last-good
@@ -189,7 +189,7 @@ jobs:
           {
             echo "Deploy guard run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             echo
-            echo "Push ${{ github.sha }} changed nothing deployed (no docs/, vercel.json, API code or render.yaml), and its tests passed, so it was **not** rolled back."
+            echo "Push ${{ github.sha }} changed nothing deployed (no frontend/site/, vercel.json, API code or render.yaml), and its tests passed, so it was **not** rolled back."
             echo "But the live site or API failed its check. Look at the live site and Render now."
             echo
             if [ -s "$RUNNER_TEMP/smoke.log" ]; then
@@ -278,7 +278,7 @@ jobs:
             sleep 90
             args=(--site "$SITE_URL" --api "$API_URL")
             if [ "$APP_TOUCHED" = "1" ]; then args+=(--expect-commit "$NEW"); fi
-            if python scripts/smoke_check.py "${args[@]}" > "$RUNNER_TEMP/smoke_after.log" 2>&1; then
+            if python ops/smoke_check.py "${args[@]}" > "$RUNNER_TEMP/smoke_after.log" 2>&1; then
               after_state="Smoke check on the reverted state PASSED."
               git tag -f last-good "$NEW" && git push -f origin refs/tags/last-good
             else

@@ -69,5 +69,5 @@ jobs:
 
       - name: Run NBA daily runner
         run: |
-          cd scraping
+          cd scrapers
           ../.venv/bin/python daily_runner.py

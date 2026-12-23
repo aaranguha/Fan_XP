@@ -1,5 +1,5 @@
 {
-  "outputDirectory": "docs",
+  "outputDirectory": "frontend/site",
   "buildCommand": "",
   "installCommand": "",
   "framework": null,

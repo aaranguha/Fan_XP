@@ -2,7 +2,7 @@ name: Data Integrity Check
 
 # Periodically scans Supabase for no_shows rows that violate a hard
 # invariant (a no-show can never exceed the smaller of the two snapshot
-# counts - see scraping/check_data_integrity.py for why) and cleans up
+# counts - see scrapers/check_data_integrity.py for why) and cleans up
 # any it finds. Runs on a GitHub-hosted runner since this is just REST
 # calls to Supabase, not a Playwright scrape - no self-hosted runner
 # needed, and this repo is public so hosted-runner minutes are free.
@@ -34,7 +34,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: |
-          cd scraping
+          cd scrapers
           set +e
           output=$(python check_data_integrity.py --league nfl 2>&1)
           code=$?

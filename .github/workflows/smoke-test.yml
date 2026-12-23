@@ -43,5 +43,5 @@ jobs:
 
       - name: Run smoke test
         run: |
-          cd scraping
+          cd scrapers
           ../.venv/bin/python smoke_test_runner.py "${{ github.event.inputs.event_url }}" --parallel "${{ github.event.inputs.parallel || '1' }}"

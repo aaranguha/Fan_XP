@@ -66,7 +66,7 @@ jobs:
 
       - name: Run MLB daily runner
         run: |
-          cd scraping
+          cd scrapers
           if [ -n "${{ github.event.inputs.team }}" ]; then
             NOW_FLAG=${{ github.event.inputs.now == 'true' && '--now' || '' }}
             ../.venv/bin/python mlb_run_game.py ${{ github.event.inputs.team }} ${{ github.event.inputs.date }} $NOW_FLAG
@@ -79,5 +79,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tm-failure-screenshots
-          path: scraping/data/mlb/**/tm_failure.png
+          path: data/games/mlb/**/tm_failure.png
           if-no-files-found: ignore
