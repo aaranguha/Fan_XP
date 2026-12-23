@@ -59,6 +59,12 @@ Leagues: `nfl`, `nba`, `cfb` (college events), `mlb`, `wnba`.
 
 ## Change log (newest first, max 20)
 
+- **2026-12-22** Restored 1,191 captured files (past NFL, MLB, WNBA and NBA
+  games) that the NBA runner's old cleanup step deleted in its Dec 19 and 20
+  data commits (`b981a87`, `8545713`). Why: that cleanup walked all of
+  `data/` and treated other leagues' team folders as empty games; Supabase
+  was never affected, and the files came back from git history. The new
+  layout scopes the cleanup to `data/games/nba/`.
 - **2026-12-22** Created: captured files moved out of `scraping/data/` into
   `games/<league>/…` and `venues/<league>/…`. Why: one predictable shape per
   league, games separate from stadium geometry, and no cleanup step can reach
