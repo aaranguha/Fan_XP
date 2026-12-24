@@ -1,0 +1,15 @@
+{
+  "home_team": "hawks",
+  "opponent": "Detroit Pistons",
+  "game_date": "2026-12-23",
+  "day_of_week": "Wednesday",
+  "tipoff_local": "19:00",
+  "arena": "State Farm Arena",
+  "city": "Atlanta",
+  "home_draw_score": 6.6,
+  "opponent_draw_score": 5.27,
+  "game_appeal_score": 5.93,
+  "opponent_wins": 17,
+  "opponent_losses": 12,
+  "opponent_win_pct": 0.586
+}
